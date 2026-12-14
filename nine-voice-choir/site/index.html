@@ -201,15 +201,17 @@ canvas.wide { width: 100%; display: block; border-radius: var(--r); background: 
       <canvas id="strip" width="1000" height="128" aria-label="Pitch of each voice"></canvas>
       <div class="sound">
         <h2 style="font-size:18px">Choir sound</h2>
-        <div class="knob"><label for="pVowel">Vowel</label><output id="oVowel">ooh</output><input id="pVowel" type="range" min="0" max="1" step="0.01" value="0.25"></div>
-        <div class="knob"><label for="pWarmth">Warmth</label><output id="oWarmth">45</output><input id="pWarmth" type="range" min="0" max="1" step="0.01" value="0.45"></div>
-        <div class="knob"><label for="pReverb">Room</label><output id="oReverb">35</output><input id="pReverb" type="range" min="0" max="1" step="0.01" value="0.35"></div>
+        <div class="knob"><label for="pFeel" title="How loosely the nine takes sit together: staggered entries, scoops, drifting pitch, slides between chords. 100 is what the clip measures; 0 is machine-tight">Human feel</label><output id="oFeel">100</output><input id="pFeel" type="range" min="0" max="1.5" step="0.01" value="1"></div>
+        <div class="knob"><label for="pBreath" title="The air noise that sits under every voice in the recording. 100 is the level it has in the clip">Breath</label><output id="oBreath">100</output><input id="pBreath" type="range" min="0" max="2" step="0.01" value="1"></div>
+        <div class="knob"><label for="pReverb">Room</label><output id="oReverb">10</output><input id="pReverb" type="range" min="0" max="1" step="0.01" value="0.1"></div>
+        <div class="knob"><label for="pVowel" title="0 leaves the soft ooh exactly as he sang it; higher opens the vowel with added overtones">Vowel</label><output id="oVowel">as sung</output><input id="pVowel" type="range" min="0" max="1" step="0.01" value="0"></div>
+        <div class="knob"><label for="pWarmth" title="Adds overtones that are not in the recording. Helps the low voices on small speakers">Warmth</label><output id="oWarmth">0</output><input id="pWarmth" type="range" min="0" max="1" step="0.01" value="0"></div>
         <div class="knob"><label for="pVibrato">Vibrato</label><output id="oVibrato">0</output><input id="pVibrato" type="range" min="0" max="1" step="0.01" value="0"></div>
         <div class="knob"><label for="pVolume">Volume</label><output id="oVolume">100</output><input id="pVolume" type="range" min="0" max="1.5" step="0.01" value="1"></div>
         <div class="row" style="align-self:end">
           <button class="btn" id="pDouble" type="button" aria-pressed="false" style="white-space:nowrap;padding:8px 10px;font-size:13px" title="Each singer is recorded twice, slightly apart, for a thicker wall of sound">Double-track</button>
         </div>
-        <p class="hint" style="grid-column:1/-1">Shapes the sampled choir. The original takes always play untouched.</p>
+        <p class="hint" style="grid-column:1/-1">Shapes the sampled choir. As set, it is his voice as recorded, with the clip's own air and looseness. The original takes always play untouched.</p>
       </div>
     </section>
 
@@ -277,6 +279,7 @@ canvas.wide { width: 100%; display: block; border-radius: var(--r); background: 
             <button class="btn go big" id="gMake" type="button">Generate and sing</button>
             <button class="btn big" id="gPlay" type="button">Play again</button>
             <button class="btn big" id="gLoop" type="button" aria-pressed="false">Loop</button>
+            <button class="btn big" id="gClip" type="button" title="The sampler sings the opening of the clip, note for note. Compare it with the first tab">Sing the clip's own chords</button>
           </div>
           <div class="prog-title" id="gTitle"></div>
           <div class="steps" id="gSteps"></div>
@@ -340,7 +343,7 @@ canvas.wide { width: 100%; display: block; border-radius: var(--r); background: 
   <footer class="foot">
     <div><h3>Whose voice this is</h3><p>The singing and the video are by <b>@officialjukenn2</b> on TikTok. This page is a study of that one clip. Outside "The original", nothing here is a real performance: the choir is his recorded voice re-pitched by a sampler.</p></div>
     <div><h3>What the split can and cannot know</h3><p>The nine takes were mixed to one mono track, so the parts are told apart by pitch alone. When two takes sing notes an octave or a twelfth apart their overtones land on top of each other and the split between them is an estimate. Which of the seven "harmony" faces sang which line cannot be recovered, so they are assigned from low to high.</p></div>
-    <div><h3>Why it sounds like humming</h3><p>He sings a very soft "ooh", close to a pure tone. Vowel and Warmth add overtones on top of that, they are not in the recording. MP3 export uses the LAME encoder (<a href="https://lame.sourceforge.net">lame.sourceforge.net</a>, LGPL) through lamejs.</p></div>
+    <div><h3>How the sampled choir is made to sound sung</h3><p>He sings a very soft "ooh", close to a pure tone, over a steady bed of air noise. Each sampled note is a held note from one separated take, cleaned of the other voices. The air is measured from the clip and put back under every voice at the level it has there. Entries a few hundredths of a second apart, small scoops, notes that land a few cents off and keep drifting, and slides between chords are all set from what the clip measures. Vowel and Warmth add overtones that are not in the recording. MP3 export uses the LAME encoder (<a href="https://lame.sourceforge.net">lame.sourceforge.net</a>, LGPL) through lamejs.</p></div>
   </footer>
 </div>
 

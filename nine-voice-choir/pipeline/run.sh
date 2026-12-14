@@ -24,7 +24,11 @@ ffmpeg -v error -y -i "$W/stems/mix.wav" -ac 1 -b:a 128k "$SITE/stems/mix.mp3"
 
 # 4. sampler notes for the playable choir
 python3 "$HERE/harvest.py"       "$W/sep.pkl" "$W/harvest.pkl"
-python3 "$HERE/build_samples.py" "$W/sep.pkl" "$W/harvest.pkl" "$SITE/samples/choir.wav" "$SITE/samples/choir.json"
+python3 "$HERE/build_samples.py" "$W/sep.pkl" "$W/harvest.pkl" "$W/choir_raw.wav" "$W/choir_raw.json"
+#    ...each cleaned down to its one voice, and the recording's own air noise as a loop
+python3 "$HERE/purify_samples.py" "$W/choir_raw.wav" "$W/choir_raw.json" "$SITE/samples/choir.wav" "$W/choir_pure.json"
+python3 "$HERE/build_air.py"      "$W/sep.pkl" "$SITE/samples/air.wav" "$W/air.json"
+python3 -c "import json,sys; m=json.load(open(sys.argv[1])); m['air']=json.load(open(sys.argv[2])); json.dump(m,open(sys.argv[3],'w'),separators=(',',':'))" "$W/choir_pure.json" "$W/air.json" "$SITE/samples/choir.json"
 
 # 5. the score shown on the site
 python3 "$HERE/score_json.py" "$W/sep.pkl" "$SITE/score.json"

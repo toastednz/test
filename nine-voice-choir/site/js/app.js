@@ -141,8 +141,9 @@
       const ints = s.notes.map((n) => (n == null ? null : Math.round(n - off)));
       const present = ints.filter((n) => n != null), pcs = Array.from(new Set(present.map((n) => ((n % 12) + 12) % 12)));
       let symbol = '';
-      try { const id = T.identify(pcs, present.length ? ((present[0] % 12) + 12) % 12 : undefined); if (id) symbol = id.symbol; } catch (e) { /* unnamed */ }
-      return { t0: s.t0, t1: s.t1, notes: s.notes, ints, symbol, cents: Math.round(off * 100), names: ints.map((n) => (n == null ? '' : T.midiName(n))) };
+      let chord = null;
+      try { const id = T.identify(pcs, present.length ? ((present[0] % 12) + 12) % 12 : undefined); if (id) { symbol = id.symbol; if (id.chord) chord = id.chord; else if (id.root != null && id.type) chord = { root: id.root, type: id.type }; } } catch (e) { /* unnamed */ }
+      return { t0: s.t0, t1: s.t1, notes: s.notes, ints, symbol, chord, cents: Math.round(off * 100), names: ints.map((n) => (n == null ? '' : T.midiName(n))) };
     });
     rollDirty = true;
   }).catch((e) => console.error(e));
@@ -273,6 +274,7 @@
     ['major', 'minor'].forEach((mode) => { for (let pc = 0; pc < 12; pc++) { const o = el('option', null, T.NOTE_NAMES[pc] + ' ' + mode); o.value = pc + ':' + mode; $('gKey').appendChild(o); } });
     $('gTempo').addEventListener('input', () => { lab.tempo = +$('gTempo').value; $('oTempo').textContent = lab.tempo; });
     $('gMake').addEventListener('click', makeProg);
+    $('gClip').addEventListener('click', clipProg);
     $('gPlay').addEventListener('click', () => { if (lab.prog) playProg(0); else makeProg(); });
     $('gLoop').addEventListener('click', () => { lab.loop = !lab.loop; $('gLoop').setAttribute('aria-pressed', lab.loop ? 'true' : 'false'); });
     for (let m = 60; m <= 74; m++) {
@@ -299,7 +301,7 @@
     if (!notes || !notes.length) return;
     const cents = o.cents || (lab.tuning === 'just' ? T.justOffsets(chord, notes) : null);
     choir.setTuning(440);
-    choir.playChord(notes, { cents, legato: lab.sounding, time: o.time, vel: 0.8, glideTime: 0.11 });
+    choir.playChord(notes, { cents, legato: lab.sounding, time: o.time, vel: 0.8 });
     lab.sounding = true;
     const show = () => {
       lab.chord = { root: chord.root, type: chord.type }; if (chord.bass != null) lab.chord.bass = chord.bass;
@@ -326,8 +328,12 @@
     try {
       prog = T.generateProgression({ style: lab.style, key, length: +$('gLen').value, spice: lab.spice, voices: lab.voices, voicingStyle: lab.voicing, rng });
     } catch (e) { console.error(e); return; }
+    showProg(prog, prog.name + ' in ' + T.keyName(prog.key || key));
+    playProg(0);
+  }
+  function showProg(prog, title) {
     lab.prog = prog;
-    $('gTitle').textContent = prog.name + ' in ' + T.keyName(prog.key || key);
+    $('gTitle').textContent = title;
     const box = $('gSteps'); box.textContent = '';
     prog.steps.forEach((s, i) => {
       const b = el('button', 'step'); b.type = 'button'; b.id = 'step' + i;
@@ -335,6 +341,18 @@
       b.addEventListener('click', () => { stopProg(); labSing(s.chord, { notes: s.notes, cents: s.cents, symbol: s.symbol, comment: s.comment, tag: s.roman, index: i }); });
       box.appendChild(b);
     });
+  }
+  /* The clip's own opening, note for note and at his pitch, sung by the sampler: the quickest
+   * way to hear how close the rebuilt voices come to the recording in the first tab. */
+  function clipProg() {
+    if (!S.samplesReady || !score) return;
+    const steps = [];
+    score.slice(0, 12).forEach((s) => {
+      if (s.ints.some((n) => n == null)) return;
+      steps.push({ chord: s.chord || { root: ((s.ints[0] % 12) + 12) % 12, type: 'm11' }, symbol: s.symbol || '…', roman: '', seconds: s.t1 - s.t0,
+        notes: s.ints.slice(), cents: s.notes.map((n, i) => Math.round((n - s.ints[i]) * 100)), comment: s.t1 - s.t0 < 1 ? 'passing chord' : 'as he sings it' });
+    });
+    showProg({ name: 'The clip\'s own chords', steps }, 'The clip\'s own chords, at his pitch and pace');
     playProg(0);
   }
   function playProg(from) {
@@ -345,7 +363,7 @@
     for (let i = from || 0; i < steps.length; i++) {
       const s = steps[i], when = at;
       lab.timers.push(setTimeout(() => labSing(s.chord, { notes: s.notes, cents: s.cents, symbol: s.symbol, comment: s.comment, tag: s.roman || 'progression', time: when, fromProg: true, index: i }), Math.max(0, (when - ctx.currentTime - 0.12) * 1000)));
-      at += (s.beats || 4) * spb;
+      at += s.seconds != null ? s.seconds : (s.beats || 4) * spb;
     }
     lab.timers.push(setTimeout(() => {
       if (lab.loop) playProg(0);
@@ -488,6 +506,8 @@
     const o = H.opts; let arr;
     try { arr = HC.Arranger.arrange(H.analysis, { voices: o.voices, spice: o.spice, style: o.style, density: o.density, tuning: o.tuning, followMelody: o.follow, seed: o.seed }); }
     catch (e) { console.error(e); hMsg('Could not write parts for this song: ' + e.message, true); return; }
+    // in the sustained styles a voice slides on to its next note, as he does; the rhythmic ones re-strike
+    const tie = o.style === 'pad' || o.style === 'collier'; arr.events.forEach((e) => { e.tie = tie; });
     H.arr = arr;
     const n = arr.voices || o.voices, map = A.voiceMapFor(n);
     seq.setEvents(arr.events, n);
@@ -507,7 +527,7 @@
     $('hSummary').textContent = Array.isArray(text) ? text.join(' ') : (typeof text === 'string' ? text : '');
     H.dirty = true;
     if (H.playing) seq.play(H.offset, H.t0);
-    autoBalance();
+    H.balancing = autoBalance();
   }
   function hPosition() { return H.playing ? Math.min(H.buffer.duration, H.offset + (ctx.currentTime - H.t0)) : H.offset; }
   function hPlay() {
@@ -701,6 +721,7 @@
   // render song + choir to one file and hand it to the viewer
   async function saveMix() {
     if (!S.downloads || !H.buffer || !H.arr) return;
+    try { await H.balancing; } catch (e) { /* balance is a nicety */ }   // save with the balance the listener will hear
     const b = $('hSave'), msg = $('hSaveMsg'); b.disabled = true; msg.classList.remove('err');
     try {
       msg.textContent = 'Singing the whole song through…';
@@ -744,8 +765,8 @@
   window.addEventListener('hashchange', () => setView(location.hash.replace('#', '')));
 
   // ------------------------------------------------------------ sound knobs
-  const vowelWord = (v) => (v < 0.2 ? 'ooh' : v < 0.45 ? 'oh' : v < 0.72 ? 'ah' : 'aah');
-  [['pVowel', 'vowel', 'oVowel', vowelWord], ['pWarmth', 'warmth', 'oWarmth'], ['pReverb', 'reverb', 'oReverb'], ['pVibrato', 'vibrato', 'oVibrato']].forEach(([id, param, out, word]) => {
+  const vowelWord = (v) => (v < 0.02 ? 'as sung' : v < 0.2 ? 'ooh' : v < 0.45 ? 'oh' : v < 0.72 ? 'ah' : 'aah');
+  [['pFeel', 'feel', 'oFeel'], ['pBreath', 'breath', 'oBreath'], ['pVowel', 'vowel', 'oVowel', vowelWord], ['pWarmth', 'warmth', 'oWarmth'], ['pReverb', 'reverb', 'oReverb'], ['pVibrato', 'vibrato', 'oVibrato']].forEach(([id, param, out, word]) => {
     $(id).addEventListener('input', () => { const v = +$(id).value; choir.setParam(param, v); $(out).textContent = word ? word(v) : Math.round(v * 100); });
   });
   $('pVolume').addEventListener('input', () => { const v = +$('pVolume').value; choir.master.gain.setTargetAtTime(v, ctx.currentTime, 0.03); $('oVolume').textContent = Math.round(v * 100); });

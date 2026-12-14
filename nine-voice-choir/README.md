@@ -39,6 +39,27 @@ told apart by pitch:
 `pipeline/run.sh clip.mp4 workdir` documents the full chain. The steps were run one at a time
 while this was built; the script as a whole has not been re-run end to end.
 
+## How the sampled choir is made to sound sung
+
+The Chord lab and the harmoniser sing with a sampler, not with the recording itself. Measured
+against the clip, three things separate a sampled chord from the real one, and each is put back:
+
+- **Tone.** The singer's soft "ooh" is close to a pure tone. Each sampler note is a held note from
+  one separated take, cleaned of traces of the other voices (`purify_samples.py`). By default it
+  is played as recorded; Vowel and Warmth add overtones only when turned up.
+- **Air.** Under the voices the clip has a steady bed of noise, about 22 dB below the singing,
+  most of it above 1 kHz. `build_air.py` measures its spectrum between the sung partials and
+  writes a loop of noise with that spectrum; the sampler puts it under every voice at the
+  measured level.
+- **Movement.** In the clip the voices of a chord sit about 11 cents apart, a held note wanders
+  by about 9 cents and 1 to 2 dB, and chord changes are slides of 150 to 300 ms that the nine
+  takes do not make at the same moment. The sampler staggers entries, scoops into notes, lands
+  each note a few cents off, lets pitch and level drift, slides between chords, and has a voice
+  take a breath after 7 to 13 seconds of singing (`site/js/choir.js`, the Human feel control).
+
+"Sing the clip's own chords" in the Chord lab has the sampler sing the opening of the clip note
+for note, for comparison with the first tab.
+
 ## What is and is not known
 
 - The parts are separated by pitch alone. When two takes sing an octave or a twelfth apart, their
