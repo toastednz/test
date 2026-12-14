@@ -61,5 +61,5 @@ node tests/harmony/run.js       # chords, voicings, progressions, arranger
 
 ## Credits
 
-Voice and video: @officialjukenn2. MP3 export uses the LAME encoder through lamejs (LGPL,
-`site/js/vendor/`).
+Voice and video: @officialjukenn2. MP3 export uses the LAME encoder through lamejs (LGPL), loaded
+from a CDN when a mix is saved.

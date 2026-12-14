@@ -35,9 +35,12 @@
     .then(() => { S.samplesReady = true; loads.samples = 1; showLoading(); }).catch((e) => { console.error(e); showLoading(e); });
   stems.load('media/stems/', (f) => { loads.stems = f; showLoading(); })
     .then(() => { S.stemsReady = true; loads.stems = 1; showLoading(); rollDirty = true; updateOriginalTime(); if (S.wantPlay && S.view === 'original') playOriginal(); S.wantPlay = false; }).catch((e) => { console.error(e); showLoading(e); });
-  if (window.claude && window.claude.use) {
-    window.claude.use('downloads').then((d) => { S.downloads = d; refreshMix(); if (d && H.arr) $('hSave').hidden = false; }).catch(() => {});
-  }
+  // saving files is a viewer capability: it may arrive late, or not at all (then the save buttons stay hidden)
+  (function hookDownloads(tries) {
+    if (window.claude && window.claude.use) {
+      window.claude.use('downloads').then((d) => { S.downloads = d; refreshMix(); if (d && H.arr) $('hSave').hidden = false; }).catch(() => {});
+    } else if (tries > 0) setTimeout(() => hookDownloads(tries - 1), 1500);
+  })(8);
 
   // ------------------------------------------------------------ stage: now-singing + pitch strip
   let nowKey = '';
@@ -666,6 +669,35 @@
     return oc.startRendering();
   }
 
+  // MP3 encoder (lamejs, LGPL), fetched from the CDN only when a mix is saved
+  let lameLoading = null;
+  function loadLame() {
+    if (window.lamejs && window.lamejs.Mp3Encoder) return Promise.resolve();
+    if (!lameLoading) {
+      lameLoading = new Promise((res, rej) => {
+        const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';
+        sc.onload = () => (window.lamejs && window.lamejs.Mp3Encoder ? res() : rej(new Error('the MP3 encoder did not start')));
+        sc.onerror = () => { lameLoading = null; rej(new Error('the MP3 encoder could not be loaded')); };
+        document.head.appendChild(sc);
+      });
+    }
+    return lameLoading;
+  }
+  async function encodeMp3(L, R, sampleRate, kbps, onProgress) {
+    await loadLame();
+    const enc = new window.lamejs.Mp3Encoder(R ? 2 : 1, sampleRate, kbps), BLOCK = 1152 * 24, out = [], n = L.length;
+    const port = new MessageChannel(), pause = () => new Promise((r) => { port.port1.onmessage = r; port.port2.postMessage(0); });   // a yield that background tabs do not throttle
+    const toInt = (f, a, len) => { const o = new Int16Array(len); for (let i = 0; i < len; i++) { let x = f[a + i]; x = x > 1 ? 1 : x < -1 ? -1 : x; o[i] = x < 0 ? x * 32768 : x * 32767; } return o; };
+    for (let a = 0, k = 0; a < n; a += BLOCK, k++) {
+      const len = Math.min(BLOCK, n - a);
+      const buf = R ? enc.encodeBuffer(toInt(L, a, len), toInt(R, a, len)) : enc.encodeBuffer(toInt(L, a, len));
+      if (buf.length) out.push(new Uint8Array(buf));
+      if (k % 4 === 0) { if (onProgress) onProgress(a / n); await pause(); }
+    }
+    const end = enc.flush(); if (end.length) out.push(new Uint8Array(end));
+    return new Blob(out);
+  }
+
   // render song + choir to one file and hand it to the viewer
   async function saveMix() {
     if (!S.downloads || !H.buffer || !H.arr) return;
@@ -676,15 +708,9 @@
         params: Object.assign({}, choir.params), a4: choir.a4, duration: H.buffer.duration, sampleRate: 44100,
         mix: choir.voices.map((c) => ({ volume: c.volume, muted: c.muted, solo: c.solo })) });
       msg.textContent = 'Packing it as MP3…';
-      const L = mix.getChannelData(0).slice(0), R = mix.numberOfChannels > 1 ? mix.getChannelData(1).slice(0) : null;
-      const data = await new Promise((res, rej) => {
-        const w = new Worker('js/mp3-worker.js');
-        w.onmessage = (ev) => { const m = ev.data; if (m.type === 'progress') msg.textContent = 'Packing it as MP3… ' + Math.round(m.fraction * 100) + '%'; else if (m.type === 'done') { w.terminate(); res(m.data); } else if (m.type === 'error') { w.terminate(); rej(new Error(m.message)); } };
-        w.onerror = (e) => { w.terminate(); rej(new Error(e.message || 'encoder failed')); };
-        w.postMessage({ type: 'encode', left: L, right: R, sampleRate: mix.sampleRate, kbps: 192 }, R ? [L.buffer, R.buffer] : [L.buffer]);
-      });
+      const blob = await encodeMp3(mix.getChannelData(0), mix.numberOfChannels > 1 ? mix.getChannelData(1) : null, mix.sampleRate, 192, (f) => { msg.textContent = 'Packing it as MP3… ' + Math.round(f * 100) + '%'; });
       const base = (H.name || 'song').replace(/\.[a-z0-9]+$/i, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 60) || 'song';
-      await S.downloads.save({ filename: base + ' with choir of one.mp3', data: new Blob([data]) });
+      await S.downloads.save({ filename: base + ' with choir of one.mp3', data: blob });
       msg.textContent = 'Saved.';
     } catch (e) {
       if (e && e.code === 'declined') msg.textContent = '';
