@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choir of one</title>
+<meta name="claude:search" content="A playable nine-voice a cappella choir built from one singer's nine-part harmony video. Solo or mute each separated voice of the original clip, make the nine faces sing any chord or a randomly generated jazz, gospel or Jacob Collier style progression, and upload a song or video to have six or nine voices harmonise along with it. Dark stage with a three by three grid of video tiles, a colour for each voice, a chord lab and a song harmoniser. Also: vocal harmony generator, reharmoniser, stem splitter, sampler.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Schibsted+Grotesk:wght@400..900&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Plan: nine faces stay on stage at the left; one workbench scrolls at the right.
+     Colour means voice everywhere (tile ring, score line, pitch marker, mixer row).
+     One warm accent for the thing you press. Single dark theme by choice: it is a stage. */
+  color-scheme: dark;
+  --ink: #15111c;
+  --ink-2: #1e1928;
+  --ink-3: #2a2337;
+  --line: #3b3250;
+  --paper: #f5efe6;
+  --dim: #ab9fbd;
+  --hot: #ffc53d;
+  --hot-ink: #2a1d00;
+  --bad: #ff7b6b;
+  --v0: #8f7dff; --v1: #5b93ff; --v2: #35bfe6; --v3: #2fd1a8; --v4: #86dd5a;
+  --v5: #dbe34f; --v6: #ffb640; --v7: #ff8250; --v8: #ff5a94;
+  --display: "Bricolage Grotesque", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --body: "Schibsted Grotesk", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --r: 12px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--ink); color: var(--paper); font-family: var(--body); font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; overflow-x: hidden;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { text-wrap: balance; }
+a { color: var(--hot); }
+
+.app { max-width: 1320px; margin: 0 auto; padding: 20px 20px 48px; display: flex; flex-direction: column; gap: 22px; }
+
+/* ---------- masthead */
+.mast { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 28px; }
+.mast h1 { font-family: var(--display); font-variation-settings: "wdth" 78; font-weight: 800; font-size: clamp(34px, 5vw, 58px); line-height: .92; letter-spacing: -.02em; }
+.mast h1 em { font-style: normal; color: var(--hot); }
+.mast p { color: var(--dim); max-width: 46ch; font-size: 14px; }
+.spectrum { display: flex; height: 6px; border-radius: 3px; overflow: hidden; width: 100%; }
+.spectrum i { flex: 1; }
+
+.layout { display: grid; grid-template-columns: minmax(300px, 440px) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 940px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- stage */
+.stage { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: calc(100dvh - 24px); overflow-y: auto; scrollbar-width: none; }
+@media (max-width: 940px) { .stage { position: static; max-height: none; overflow: visible; } }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tile {
+  --level: 0; --voice: var(--paper);
+  position: relative; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--ink-2);
+  aspect-ratio: 186 / 152; display: block; min-width: 0;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--voice) calc(var(--level) * 100%), var(--ink-3));
+  transition: transform .12s ease;
+}
+.tile canvas { width: 100%; height: 100%; display: block; filter: saturate(.35) brightness(.5); transition: filter .25s ease; }
+.tile.is-singing canvas { filter: none; }
+.tile.is-muted canvas, .tile.is-out canvas { filter: saturate(0) brightness(.32); }
+.tile:hover { transform: scale(1.015); }
+.tile.is-solo { box-shadow: 0 0 0 3px var(--voice); }
+.tile-name, .tile-note, .tile-flag { position: absolute; font-size: 10.5px; line-height: 1; padding: 4px 6px; border-radius: 6px; pointer-events: none; }
+.tile-name { left: 5px; bottom: 5px; background: rgba(12, 9, 18, .72); color: var(--paper); font-weight: 600; border-left: 3px solid var(--voice); }
+.tile-note { right: 5px; bottom: 5px; background: var(--voice); color: #14101b; font-weight: 800; font-variant-numeric: tabular-nums; }
+.tile-note:empty, .tile-flag:empty { display: none; }
+.tile-flag { right: 5px; top: 5px; background: rgba(12, 9, 18, .8); color: var(--paper); text-transform: uppercase; letter-spacing: .08em; font-size: 9.5px; font-weight: 700; }
+
+.now { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: end; }
+.now-chord { font-family: var(--display); font-variation-settings: "wdth" 76; font-weight: 800; font-size: clamp(36px, 5vw, 52px); line-height: .95; letter-spacing: -.015em; min-height: 1em; overflow-wrap: anywhere; }
+.now-sub { color: var(--dim); font-size: 13px; grid-column: 1 / -1; min-height: 1.5em; }
+.now-tag { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--dim); font-weight: 700; padding-bottom: 8px; text-align: right; }
+#strip { width: 100%; height: 54px; display: block; border-radius: 8px; background: var(--ink-2); }
+
+.sound { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 16px; background: var(--ink-2); border-radius: var(--r); padding: 12px 14px; }
+.sound h2 { grid-column: 1 / -1; }
+.knob { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; font-size: 13px; }
+.knob label { font-weight: 600; }
+.knob output { color: var(--dim); font-variant-numeric: tabular-nums; font-size: 12px; }
+.knob input[type=range] { grid-column: 1 / -1; }
+.eyebrow { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; color: var(--dim); }
+
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--paper); border: 0; }
+input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--paper); border: 0; }
+input[type=range]:hover::-webkit-slider-thumb { background: var(--hot); }
+input[type=range]:hover::-moz-range-thumb { background: var(--hot); }
+
+/* ---------- workbench */
+.work { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.tabs { display: flex; gap: 6px; background: var(--ink-2); padding: 5px; border-radius: 14px; flex-wrap: wrap; }
+.tabs button { flex: 1 1 auto; border: 0; background: transparent; padding: 10px 14px; border-radius: 10px; font-weight: 700; color: var(--dim); white-space: nowrap; }
+.tabs button:hover { color: var(--paper); }
+.tabs button[aria-selected=true] { background: var(--paper); color: var(--ink); }
+.panel { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.panel[hidden] { display: none; }
+.lede { font-size: 16px; max-width: 62ch; }
+.lede b { color: var(--hot); font-weight: 700; }
+.block { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.block > h2, .sound h2 { font-family: var(--display); font-variation-settings: "wdth" 80; font-weight: 700; font-size: 22px; line-height: 1.1; }
+.hint { color: var(--dim); font-size: 13px; max-width: 68ch; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.row.spread { justify-content: space-between; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim); font-weight: 600; min-width: 0; }
+.field > span { text-transform: uppercase; letter-spacing: .1em; font-size: 10.5px; }
+.field.grow { flex: 1 1 160px; }
+
+.btn { border: 1px solid var(--line); background: var(--ink-3); color: var(--paper); padding: 9px 14px; border-radius: 10px; font-weight: 700; line-height: 1.1; }
+.btn:hover { border-color: var(--paper); }
+.btn.go { background: var(--hot); border-color: var(--hot); color: var(--hot-ink); }
+.btn.go:hover { filter: brightness(1.08); }
+.btn.big { padding: 13px 20px; font-size: 16px; border-radius: 12px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn[aria-pressed=true] { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: transparent; color: var(--paper); padding: 6px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1.1; }
+.chip:hover { border-color: var(--paper); }
+.chip[aria-pressed=true] { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+.chip.root { min-width: 42px; text-align: center; border-radius: 9px; font-family: var(--display); font-weight: 700; font-size: 16px; padding: 8px 6px; }
+.fam { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 10px; align-items: start; }
+.fam > span { font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--dim); font-weight: 700; padding-top: 8px; }
+@media (max-width: 520px) { .fam { grid-template-columns: minmax(0, 1fr); } .fam > span { padding-top: 0; } }
+select { background: var(--ink-3); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; max-width: 100%; }
+.time { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 13px; min-width: 9ch; }
+canvas.wide { width: 100%; display: block; border-radius: var(--r); background: var(--ink-2); touch-action: none; cursor: pointer; }
+
+/* mixer */
+.mixer { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 16px; }
+.mix { --voice: var(--paper); display: grid; grid-template-columns: 10px minmax(64px, auto) auto auto minmax(60px, 1fr); gap: 8px; align-items: center; font-size: 13px; }
+.mix i { width: 10px; height: 10px; border-radius: 50%; background: var(--voice); }
+.mix b { font-weight: 600; white-space: nowrap; }
+.mix button { border: 1px solid var(--line); background: transparent; border-radius: 6px; width: 26px; height: 24px; padding: 0; font-size: 11px; font-weight: 800; color: var(--dim); }
+.mix button[aria-pressed=true] { background: var(--voice); color: #14101b; border-color: var(--voice); }
+
+/* progression cards */
+.steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.step { text-align: left; border: 1px solid var(--line); background: var(--ink-2); border-radius: var(--r); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.step:hover { border-color: var(--paper); }
+.step b { font-family: var(--display); font-variation-settings: "wdth" 78; font-weight: 800; font-size: 21px; line-height: 1.05; overflow-wrap: anywhere; }
+.step small { color: var(--dim); font-size: 11.5px; line-height: 1.25; }
+.step .rn { color: var(--hot); font-weight: 700; font-size: 12px; }
+.step.is-on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+.step.is-on small { color: #5a4f6b; } .step.is-on .rn { color: #8a5a00; }
+.prog-title { font-family: var(--display); font-weight: 700; font-size: 18px; }
+
+/* keys */
+.keys { display: flex; gap: 4px; flex-wrap: wrap; }
+.keys kbd { font-family: var(--body); font-size: 11px; background: var(--ink-3); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 2px 6px; color: var(--dim); }
+
+/* drop zone */
+.drop { border: 2px dashed var(--line); border-radius: 16px; padding: 26px 20px; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; background: var(--ink-2); }
+.drop.is-over { border-color: var(--hot); background: #2a2233; }
+.drop strong { font-family: var(--display); font-size: 24px; font-weight: 700; line-height: 1.1; }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; width: 100%; }
+.bar i { display: block; height: 100%; width: 0; background: var(--hot); transition: width .2s ease; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.fact { background: var(--ink-2); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 1px; }
+.fact span { font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--dim); font-weight: 700; }
+.fact b { font-family: var(--display); font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#userVideo { width: 100%; max-height: 300px; border-radius: var(--r); background: #000; display: block; }
+.msg { font-size: 13px; color: var(--dim); min-height: 1.4em; }
+.msg.err { color: var(--bad); }
+
+.foot { border-top: 1px solid var(--line); padding-top: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px 32px; color: var(--dim); font-size: 13px; }
+.foot h3 { color: var(--paper); font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.offstage { position: absolute; width: 2px; height: 2px; opacity: 0; pointer-events: none; left: 0; top: 0; }
+.loading { font-size: 12px; color: var(--dim); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="mast">
+    <h1>Choir <em>of one</em></h1>
+    <p>One singer recorded nine takes of himself. Here every take is pulled apart, so you can hear each one alone, hand the nine of him new chords, or let them harmonise your own song.</p>
+    <div class="spectrum" aria-hidden="true"><i style="background:var(--v0)"></i><i style="background:var(--v1)"></i><i style="background:var(--v2)"></i><i style="background:var(--v3)"></i><i style="background:var(--v4)"></i><i style="background:var(--v5)"></i><i style="background:var(--v6)"></i><i style="background:var(--v7)"></i><i style="background:var(--v8)"></i></div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" aria-label="The nine voices">
+      <div class="grid" id="tiles"></div>
+      <div class="now">
+        <div class="now-chord" id="nowChord">E♭m11</div>
+        <div class="now-tag" id="nowTag">now singing</div>
+        <div class="now-sub" id="nowSub">Tap a face to hear that take on its own.</div>
+      </div>
+      <canvas id="strip" width="1000" height="128" aria-label="Pitch of each voice"></canvas>
+      <div class="sound">
+        <h2 style="font-size:18px">Choir sound</h2>
+        <div class="knob"><label for="pVowel">Vowel</label><output id="oVowel">ooh</output><input id="pVowel" type="range" min="0" max="1" step="0.01" value="0.25"></div>
+        <div class="knob"><label for="pWarmth">Warmth</label><output id="oWarmth">45</output><input id="pWarmth" type="range" min="0" max="1" step="0.01" value="0.45"></div>
+        <div class="knob"><label for="pReverb">Room</label><output id="oReverb">35</output><input id="pReverb" type="range" min="0" max="1" step="0.01" value="0.35"></div>
+        <div class="knob"><label for="pVibrato">Vibrato</label><output id="oVibrato">0</output><input id="pVibrato" type="range" min="0" max="1" step="0.01" value="0"></div>
+        <div class="knob"><label for="pVolume">Volume</label><output id="oVolume">100</output><input id="pVolume" type="range" min="0" max="1.5" step="0.01" value="1"></div>
+        <div class="row" style="align-self:end">
+          <button class="btn" id="pDouble" type="button" aria-pressed="false" style="white-space:nowrap;padding:8px 10px;font-size:13px" title="Each singer is recorded twice, slightly apart, for a thicker wall of sound">Double-track</button>
+        </div>
+        <p class="hint" style="grid-column:1/-1">Shapes the sampled choir. The original takes always play untouched.</p>
+      </div>
+    </section>
+
+    <section class="work">
+      <nav class="tabs" role="tablist" aria-label="Views">
+        <button role="tab" id="tab-original" data-view="original" aria-selected="true" type="button">The original</button>
+        <button role="tab" id="tab-chords" data-view="chords" aria-selected="false" type="button">Chord lab</button>
+        <button role="tab" id="tab-harmonize" data-view="harmonize" aria-selected="false" type="button">Harmonise a song</button>
+      </nav>
+
+      <!-- ============ ORIGINAL ============ -->
+      <div class="panel" id="view-original" role="tabpanel" aria-labelledby="tab-original">
+        <p class="lede">The clip is one mono recording with all nine takes mixed together. Each line below was <b>lifted out of that mix</b> by working out which notes were sung, then following every note's overtones.</p>
+        <div class="block">
+          <div class="row">
+            <button class="btn go big" id="oPlay" type="button">Play the nine parts</button>
+            <span class="time" id="oTime">0:00 / 0:57</span>
+            <button class="btn" id="oLoop" type="button" aria-pressed="true">Loop</button>
+            <button class="btn" id="oUnsolo" type="button" hidden>Bring everyone back</button>
+            <button class="btn" id="oSave" type="button" hidden>Save this part as video</button>
+            <span class="loading" id="oLoading">Loading the voices…</span>
+          </div>
+          <canvas class="wide" id="roll" width="1400" height="520" style="aspect-ratio: 1400 / 520" aria-label="Score of the nine voices over time"></canvas>
+          <p class="hint">Nine lines, one colour per voice, low at the bottom. Click anywhere in the score to jump there. Chord names are read off the notes; the whole performance sits about a third of a semitone sharp of concert pitch.</p>
+        </div>
+        <div class="block">
+          <h2>Mixer</h2>
+          <div class="mixer" id="mixer"></div>
+          <p class="hint">S plays a voice alone, M silences it. Tapping a face does the same as S.</p>
+        </div>
+      </div>
+
+      <!-- ============ CHORD LAB ============ -->
+      <div class="panel" id="view-chords" role="tabpanel" aria-labelledby="tab-chords" hidden>
+        <p class="lede">Every note the choir sings here is <b>his voice, re-pitched</b> from the separated takes. Pick a chord and the nine of him move to it by the smoothest route.</p>
+
+        <div class="block">
+          <h2>Build a chord</h2>
+          <div class="chips" id="cRoots" role="group" aria-label="Root note"></div>
+          <div id="cTypes" class="block" style="gap:6px"></div>
+          <div class="row">
+            <label class="field"><span>Voicing</span><select id="cVoicing"></select></label>
+            <label class="field"><span>Singers</span><select id="cVoices"></select></label>
+            <label class="field"><span>Tuning</span><select id="cTuning"><option value="equal">Equal temperament</option><option value="just">Just intonation</option></select></label>
+            <label class="field grow"><span>Spice <output id="oSpice">60</output></span><input id="cSpice" type="range" min="0" max="1" step="0.01" value="0.6"></label>
+          </div>
+          <div class="row">
+            <button class="btn go big" id="cSing" type="button">Sing it</button>
+            <button class="btn big" id="cRandom" type="button">Surprise me</button>
+            <button class="btn big" id="cRevoice" type="button">Same chord, new voicing</button>
+            <button class="btn big" id="cStop" type="button">Hush</button>
+          </div>
+        </div>
+
+        <div class="block">
+          <h2>Generate a progression</h2>
+          <div class="chips" id="gStyles" role="group" aria-label="Progression style"></div>
+          <p class="hint" id="gStyleHint"></p>
+          <div class="row">
+            <label class="field"><span>Key</span><select id="gKey"></select></label>
+            <label class="field"><span>Chords</span><select id="gLen"><option>4</option><option selected>8</option><option>12</option><option>16</option></select></label>
+            <label class="field grow"><span>Tempo <output id="oTempo">66</output> bpm</span><input id="gTempo" type="range" min="36" max="140" step="1" value="66"></label>
+          </div>
+          <div class="row">
+            <button class="btn go big" id="gMake" type="button">Generate and sing</button>
+            <button class="btn big" id="gPlay" type="button">Play again</button>
+            <button class="btn big" id="gLoop" type="button" aria-pressed="false">Loop</button>
+          </div>
+          <div class="prog-title" id="gTitle"></div>
+          <div class="steps" id="gSteps"></div>
+        </div>
+
+        <div class="block">
+          <h2>One note, many chords</h2>
+          <p class="hint">Hold one note on top and change everything underneath it. Play melody notes on your keyboard and the choir finds a different chord under each one.</p>
+          <div class="keys" aria-hidden="true"><kbd>A</kbd><kbd>W</kbd><kbd>S</kbd><kbd>E</kbd><kbd>D</kbd><kbd>F</kbd><kbd>T</kbd><kbd>G</kbd><kbd>Y</kbd><kbd>H</kbd><kbd>U</kbd><kbd>J</kbd><kbd>K</kbd><kbd>O</kbd><kbd>L</kbd><span class="hint">= C to D, like a piano. Z and X shift the octave.</span></div>
+          <div class="chips" id="nNotes" role="group" aria-label="Melody note"></div>
+        </div>
+      </div>
+
+      <!-- ============ HARMONISE ============ -->
+      <div class="panel" id="view-harmonize" role="tabpanel" aria-labelledby="tab-harmonize" hidden>
+        <p class="lede">Give it a song or a video. It listens for the key, the beat, the chords and the tune, then writes parts for <b>six or nine of him</b> and sings them along with your recording. Nothing leaves your browser.</p>
+        <div class="drop" id="hDrop">
+          <strong>Drop a song or a video here</strong>
+          <div class="row">
+            <button class="btn go big" id="hPick" type="button">Choose a file</button>
+            <button class="btn big" id="hDemo" type="button">Try a plain piano tune</button>
+          </div>
+          <input id="hFile" type="file" accept="audio/*,video/*" hidden>
+          <div class="msg" id="hMsg">MP3, WAV, M4A, MP4, MOV or WebM. Up to about ten minutes works best.</div>
+          <div class="bar" id="hBar" hidden><i></i></div>
+        </div>
+
+        <div class="block" id="hWork" hidden>
+          <div class="facts" id="hFacts"></div>
+          <video id="userVideo" muted playsinline hidden></video>
+          <div class="row">
+            <button class="btn go big" id="hPlay" type="button">Play with the choir</button>
+            <span class="time" id="hTime">0:00 / 0:00</span>
+            <button class="btn" id="hSave" type="button" hidden>Save the mix as MP3</button>
+            <span class="msg" id="hSaveMsg"></span>
+          </div>
+          <canvas class="wide" id="hLine" width="1400" height="560" style="aspect-ratio: 1400 / 560" aria-label="Your song with the choir's parts"></canvas>
+          <p class="hint">Top: your recording. Middle: the chords it heard, and the chords the choir sings instead. Bottom: every singer's line. Click to jump.</p>
+
+          <div class="row">
+            <div class="field"><span>Singers</span><div class="chips" id="hVoices" role="group" aria-label="Number of singers"></div></div>
+            <div class="field"><span>Style</span><div class="chips" id="hStyle" role="group" aria-label="Arrangement style"></div></div>
+          </div>
+          <div class="row">
+            <label class="field grow"><span>Spice <output id="oHSpice">65</output></span><input id="hSpice" type="range" min="0" max="1" step="0.01" value="0.65"></label>
+            <label class="field grow"><span>Busyness <output id="oHDensity">50</output></span><input id="hDensity" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+            <label class="field grow"><span>Your song <output id="oHSong">100</output></span><input id="hSongVol" type="range" min="0" max="1.5" step="0.01" value="1"></label>
+            <label class="field grow"><span>Choir <output id="oHChoir">100</output></span><input id="hChoirVol" type="range" min="0" max="2" step="0.01" value="1"></label>
+          </div>
+          <div class="row">
+            <label class="field"><span>Tuning</span><select id="hTuning"><option value="equal">Equal temperament</option><option value="just">Just intonation</option></select></label>
+            <button class="btn" id="hFollow" type="button" aria-pressed="true" title="The top singer shadows the tune of your song">Shadow the melody</button>
+            <button class="btn" id="hReroll" type="button">Write a different take</button>
+          </div>
+          <p class="hint" id="hSummary"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div><h3>Whose voice this is</h3><p>The singing and the video are by <b>@officialjukenn2</b> on TikTok. This page is a study of that one clip. Outside "The original", nothing here is a real performance: the choir is his recorded voice re-pitched by a sampler.</p></div>
+    <div><h3>What the split can and cannot know</h3><p>The nine takes were mixed to one mono track, so the parts are told apart by pitch alone. When two takes sing notes an octave or a twelfth apart their overtones land on top of each other and the split between them is an estimate. Which of the seven "harmony" faces sang which line cannot be recovered, so they are assigned from low to high.</p></div>
+    <div><h3>Why it sounds like humming</h3><p>He sings a very soft "ooh", close to a pure tone. Vowel and Warmth add overtones on top of that, they are not in the recording. MP3 export uses the LAME encoder (<a href="https://lame.sourceforge.net">lame.sourceforge.net</a>, LGPL) through lamejs.</p></div>
+  </footer>
+</div>
+
+<video id="gridVideo" class="offstage" muted playsinline loop preload="auto" src="media/grid.mp4"></video>
+<img id="poster" class="offstage" src="media/poster.jpg" alt="">
+
+<script src="js/theory.js"></script>
+<script src="js/arranger.js"></script>
+<script src="js/choir.js"></script>
+<script src="js/tiles.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
